@@ -1,0 +1,5 @@
+target/
+logs/
+.git/
+# 本地密钥文件，不能打进镜像，否则等于把密码提交进镜像层
+src/main/resources/application-local.yml

@@ -1,0 +1,151 @@
+# 放在 /opt/blog/ 下，同级要有 blog/ web/ agent/ 三个仓库目录
+# 2C4G 的资源上限：所有 limits 加起来约 2.5G，给系统留 1.5G
+services:
+  mysql:
+    image: mysql:8.0
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci --innodb-buffer-pool-size=128M
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_PASSWORD}
+      MYSQL_DATABASE: blog
+    volumes:
+      - mysql_data:/var/lib/mysql
+      # 把 blog.sql 放进来，首次启动自动导入（数据目录非空时不会重复执行）
+      - ./mysql-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\""]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    deploy:
+      resources:
+        limits:
+          memory: 400M
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          memory: 96M
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: itheima
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+    volumes:
+      - rabbit_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+    restart: unless-stopped
+
+  postgres:
+    # 必须带 pgvector：langgraph store 开向量索引时会执行 CREATE EXTENSION vector
+    # 关掉 MEMORY_SEMANTIC_RECALL 的话官方 postgres:16-alpine 也够用
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: langgraph_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+    restart: unless-stopped
+
+  agent:
+    build: ./agent
+    environment:
+      DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      POSTGRES_URI: postgresql://postgres:${POSTGRES_PASSWORD}@postgres:5432/langgraph_db
+      TRIP_API_URL: http://blog:8092/agent/trip
+      # 2C4G 不部署 Qdrant 和 Ollama，兴趣向量和语义召回都关掉
+      LOAD_INTEREST_CSV: "false"
+      MEMORY_SEMANTIC_RECALL: "false"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 640M
+    restart: unless-stopped
+
+  blog:
+    build: ./blog
+    environment:
+      JAVA_TOOL_OPTIONS: -Xmx512m -Xms256m
+      SPRING_PROFILES_ACTIVE: prod
+      MYSQL_URL: jdbc:mysql://mysql:3306/blog?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowMultiQueries=true
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      REDIS_HOST: redis
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      DB_POOL_SIZE: "10"
+      RABBIT_CONCURRENCY: "2"
+      RABBIT_MAX_CONCURRENCY: "8"
+      RABBIT_CHANNEL_CACHE: "20"
+      AGENT_BASE_URL: http://agent:8000
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      ALIYUN_ACCESS_KEY_ID: ${ALIYUN_ACCESS_KEY_ID}
+      ALIYUN_ACCESS_KEY_SECRET: ${ALIYUN_ACCESS_KEY_SECRET}
+      AMAP_KEY: ${AMAP_KEY}
+    volumes:
+      - blog_logs:/app/logs
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 768M
+    restart: unless-stopped
+
+  web:
+    build: ./web
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - blog
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+    restart: unless-stopped
+
+volumes:
+  mysql_data:
+  redis_data:
+  rabbit_data:
+  pg_data:
+  blog_logs:

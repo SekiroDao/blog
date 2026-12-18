@@ -1,0 +1,20 @@
+# 复制成 application-local.yml 后填上自己的值。
+# 该文件已在 .gitignore 中，不要提交。
+# 不建这个文件的话，application.yml 里的 ${MYSQL_PASSWORD}、${JWT_SECRET_KEY} 等占位符解析不了，启动会直接失败。
+spring:
+  datasource:
+    password:
+  rabbitmq:
+    password:
+
+jwt:
+  # 至少 32 位，签名用
+  user-secret-key:
+
+aliyun:
+  sms:
+    access-key-id:
+    access-key-secret:
+
+amap:
+  key:

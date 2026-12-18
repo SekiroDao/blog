@@ -1,0 +1,89 @@
+server:
+  port: 8092
+  servlet:
+    encoding: # ❷ 正确位置！
+      charset: UTF-8
+      enabled: true
+      force: true
+
+spring:
+  # 默认加载本地密钥文件 application-local.yml(该文件不提交),生产用环境变量覆盖
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:local}
+  # MySQL配置
+  datasource:
+    url: "${MYSQL_URL:jdbc:mysql://localhost:3306/blog?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowMultiQueries=true}"
+    username: root
+    password: ${MYSQL_PASSWORD}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:50}
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: 10MB    # 单个文件最大 10MB
+      max-request-size: 10MB # 整个请求最大 10MB
+  rabbitmq:
+    host: ${RABBITMQ_HOST:192.168.100.128}
+    port: 5672
+    virtual-host: /
+    username: itheima
+    password: ${RABBITMQ_PASSWORD}
+    listener:
+      simple:
+        concurrency: ${RABBIT_CONCURRENCY:20} # 初始消费者线程数
+        max-concurrency: ${RABBIT_MAX_CONCURRENCY:50} # 最大消费者线程数
+        prefetch: 10 # 每次预取消息数，提高消费速度
+      # 调整连接池大小
+      cache:
+        channel:
+          size: ${RABBIT_CHANNEL_CACHE:300} # 连接池大小，必须 >= 并发数
+  # Redis配置
+  redis:
+    host: ${REDIS_HOST:192.168.100.128}
+    port: 6379
+    lettuce:
+      pool:
+        max-active: 200
+        max-idle: 50
+        min-idle: 10   # 最小空闲连接
+
+elasticsearch:
+  host: 192.168.100.128
+  port: 9200
+ollama:
+  url: http://192.168.100.128:11434/api/embeddings
+  model: znbang/bge:small-zh-v1.5-f16
+# MyBatis-Plus配置
+mybatis-plus:
+  mapper-locations: classpath:mapper/*.xml
+  type-aliases-package: com.heima.blog.entity
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      id-type: auto
+
+# JWT配置
+jwt:
+  # 设置前端传递过来的令牌名称
+  user-secret-key: ${JWT_SECRET_KEY}
+  user-ttl: 7200000
+  user-token-name: token
+logging:
+  # 日志级别
+  level:
+    root: info
+    com.heima.blog: debug  # 你的项目包名，输出详细日志
+  # 日志文件输出（可选，不想存文件可以删掉）
+  file:
+    name: logs/blog.log
+aliyun:
+  sms:
+    access-key-id: ${ALIYUN_ACCESS_KEY_ID}  # 阿里云RAM账号AK
+    access-key-secret: ${ALIYUN_ACCESS_KEY_SECRET}  # 阿里云RAM账号SK
+    sign-name: 云渚科技验证平台  # 短信签名（需阿里云审核通过）
+    template-code: SMS_333765015  # 短信模板CODE（需阿里云审核通过）
+    # 模板变量：${code} 为验证码，${time} 为有效期（分钟）
+amap:
+  key: ${AMAP_KEY}
